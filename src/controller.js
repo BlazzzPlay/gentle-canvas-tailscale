@@ -3,16 +3,16 @@
 // and turns it into its tailnet URL. Returns messages; the extension shows them.
 // While running it re-reads Tailscale every recheckMs and stops the proxy as
 // soon as the exposure is lost (funnel enabled, serve mapping removed).
-import { createCanvasProxy } from './proxy.js';
+import { createSharedProxy } from './shared.js';
 import { publicUrlFor, readTailscale as readTailscaleDefault, resolveExposure } from './tailscale.js';
 
 const OPEN_HINT = 'Open a design (gentle_design open or /gentle:design) to get its tailnet URL.';
 
 /**
  * @typedef {{ level: 'info' | 'warning' | 'error', text: string }} Message
- * @param {{ proxyPort?: number, publicPort?: number, readTailscale?: () => Promise<{ status?: any, serve?: any }>, createProxy?: typeof createCanvasProxy, recheckMs?: number, onExposureLost?: (message: Message) => void }} [options]
+ * @param {{ proxyPort?: number, publicPort?: number, readTailscale?: () => Promise<{ status?: any, serve?: any }>, createProxy?: typeof createSharedProxy, recheckMs?: number, onExposureLost?: (message: Message) => void }} [options]
  */
-export function createController({ proxyPort = 34316, publicPort = 8450, readTailscale = readTailscaleDefault, createProxy = createCanvasProxy, recheckMs = 15000, onExposureLost = () => {} } = {}) {
+export function createController({ proxyPort = 34316, publicPort = 8450, readTailscale = readTailscaleDefault, createProxy = createSharedProxy, recheckMs = 15000, onExposureLost = () => {} } = {}) {
   let proxy;
   let timer;
 
@@ -21,6 +21,7 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
     timer = undefined;
     const current = proxy;
     proxy = undefined;
+    registeredUrl = undefined;
     if (current) await current.stop();
     return current !== undefined;
   }
@@ -38,10 +39,20 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
   }
   let publicOrigin;
   let canvasUrl;
+  let registeredUrl;
+
+  async function registerCanvas(lease) {
+    while (lease === proxy && canvasUrl && canvasUrl !== registeredUrl) {
+      const url = canvasUrl;
+      await lease.register(url);
+      if (lease !== proxy) throw new Error('Shared canvas proxy disconnected.');
+      registeredUrl = url;
+    }
+  }
 
   const urlMessage = () => {
-    const url = canvasUrl && publicUrlFor(canvasUrl, publicOrigin);
-    return url ? { level: 'info', text: `Canvas local: ${canvasUrl}\nCanvas on your tailnet: ${url}` } : undefined;
+    const url = registeredUrl && publicUrlFor(registeredUrl, publicOrigin);
+    return url ? { level: 'info', text: `Canvas local: ${registeredUrl}\nCanvas on your tailnet: ${url}` } : undefined;
   };
 
   // Coalesce adjacent identical requests; opposite requests run in order.
@@ -59,12 +70,21 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
   }
 
   async function startOnce(op) {
-    if (proxy) return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
+    if (proxy) {
+      await registerCanvas(proxy);
+      return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
+    }
     const exposure = resolveExposure({ ...(await readTailscale()), proxyPort, publicPort });
     const stopped = { level: 'info', text: 'Canvas proxy stopped.' };
     if (op.cancelled) return stopped;
     if (!exposure.ok) return { level: exposure.reason === 'funnel' ? 'error' : 'warning', text: exposure.message };
-    const next = createProxy({ listenPort: proxyPort, publicOrigin: exposure.publicOrigin });
+    const next = createProxy({ listenPort: proxyPort, publicOrigin: exposure.publicOrigin, onDisconnect: () => {
+      if (proxy !== next) return;
+      clearInterval(timer);
+      proxy = undefined;
+      registeredUrl = undefined;
+      onExposureLost({ level: 'warning', text: 'Shared canvas proxy disconnected. Run /canvas:tailscale to reconnect.' });
+    } });
     await next.start();
     if (op.cancelled) {
       await next.stop();
@@ -72,6 +92,7 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
     }
     proxy = next;
     publicOrigin = exposure.publicOrigin;
+    try { await registerCanvas(next); } catch (error) { await shutdown(); throw error; }
     timer = setInterval(() => { recheck().catch(() => {}); }, recheckMs);
     timer.unref?.();
     return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };

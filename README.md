@@ -14,7 +14,7 @@ The canvas listens on `127.0.0.1` with a random port and a random URL token on e
 
 This extension runs a small loopback proxy that:
 
-1. **Finds the canvas by itself.** The token travels in every URL path, so the proxy probes your own loopback listeners for `GET /<token>/` and accepts only the page that contains that token. It never picks another app that answers every path, nor another copy of itself.
+1. **Registers each canvas by token.** GSH sessions running under the same user share one listener. Each session registers its own local canvas URL when you open a design.
 2. **Speaks the canvas's language.** It rewrites `Host` and `Origin` to the canvas's loopback origin, drops `Referer`, and adds your tailnet origin to the artboards' `frame-ancestors`, so artboards, comments and live updates (SSE) work.
 
 The token is still required: someone on your tailnet without the current URL gets `502`.
@@ -25,7 +25,7 @@ The token is still required: someone on your tailnet without the current URL get
 pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
 ```
 
-Requirements: Pi with Gentle Shell (gentle-design), Node.js 22+, Linux (`ss` is used to list your loopback listeners), and Tailscale logged in on the machine running Pi.
+Requirements: Pi with Gentle Shell (gentle-design), Node.js 22+, Linux, and Tailscale logged in on the machine running Pi.
 
 ## Set up once
 
@@ -42,7 +42,7 @@ tailscale serve --bg --https=8450 http://127.0.0.1:34316
 ```text
 /canvas:tailscale          start the proxy (same as: /canvas:tailscale start)
 /canvas:tailscale status   show the proxy state and the current tailnet URL
-/canvas:tailscale stop     stop the proxy
+/canvas:tailscale stop     disconnect this session only
 ```
 
 Then open a design (`gentle_design open` or `/gentle:design`). The extension starts the proxy if it is not running yet and reports both addresses at once: `/gentle:design` shows them on screen, and `gentle_design open` appends them to the tool result so the agent can hand them to you. For example:
@@ -54,7 +54,9 @@ Canvas on your tailnet: https://my-box.my-tailnet.ts.net:8450/<token>/d/<design>
 
 `/gentle:design` shares its URL only through its on-screen notice, so the extension watches the notices Pi shows (it reads `Design canvas: <loopback url>` and passes every notice through unchanged).
 
-The proxy stops with the Pi session. When the canvas restarts, its token changes: open the design again to get the new URL. No restart of the proxy is needed.
+Open a project in each session and use all links at once. Closing the first session does not interrupt the others. The proxy stops after the last session disconnects; the `tailscale serve` mapping stays configured. If a canvas restarts, reopen the design to register its new token.
+
+If an older version of the extension already owns the port, stop it in the old session before opening a design with the shared proxy. The extension never takes the port away from another process.
 
 ### Configuration
 
@@ -68,14 +70,14 @@ The tailnet host name is read from `tailscale status --json`; the public origin 
 ## Security
 
 - **Tailnet only.** The proxy deliberately bypasses the canvas's same-origin guard for your tailnet. The extension **refuses to start** when `tailscale funnel` exposes the proxy to the internet (through any serve entry, path handler or TCP forward that reaches it), and while running it re-checks every 15 seconds and **stops the proxy** if funnel is turned on later. Never put it behind funnel or any public tunnel.
-- Discovery probes only your own loopback listeners, and only with the token from the request path; a tailnet client sending made-up tokens learns nothing beyond a `502`.
+- Paths without a registered token are not forwarded. If another application owns the proxy port, the extension does not use or stop it.
 - The proxy listens on `127.0.0.1` only and never changes your Tailscale configuration; it only reads `tailscale status` and `tailscale serve status`.
 - Anyone on your tailnet who has the current URL (with its token) can view and comment on your designs, exactly as on your own machine.
 
 ## Limitations
 
 - The canvas's **Compare** view embeds your running app from `http://localhost:<port>`; browsers block that from an `https` tailnet page.
-- Linux only for now (port listing uses `ss`).
+- Linux only.
 
 ## Develop
 

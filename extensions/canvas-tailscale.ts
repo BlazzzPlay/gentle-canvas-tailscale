@@ -38,7 +38,7 @@ export default function canvasTailscale(pi: ExtensionAPI): void {
 	pi.on("input", (_event, ctx) => watch(ctx));
 
 	pi.registerCommand("canvas:tailscale", {
-		description: "Serve the design canvas on your tailnet: /canvas:tailscale [start|stop|status]",
+		description: "Share this session's canvas on your tailnet: /canvas:tailscale [start|stop|status] (stop disconnects only this session)",
 		handler: async (args, ctx) => {
 			watch(ctx);
 			const action = String(args ?? "").trim() || "start";

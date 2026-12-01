@@ -7,6 +7,7 @@ const okTs = { status: { Self: { DNSName: 'box.tailnet.ts.net.' } }, serve: { We
 function fakeProxyFactory(log) {
   return (opts) => ({
     async start() { log.push(['start', opts.listenPort, opts.publicOrigin]); return opts.listenPort; },
+    async register() {},
     async stop() { log.push(['stop']); },
   });
 }
@@ -197,4 +198,17 @@ test('the queued restart waits for the previous listener to finish closing', asy
   await Promise.all([stop, restart]);
   assert.deepEqual(log, ['start', 'closed', 'start']);
   await c.stop();
+});
+
+test('registers the current canvas before announcing its link, including rotation', async () => {
+  const urls = [];
+  const c = createController({ readTailscale: async () => okTs, createProxy: () => ({
+    async start() {}, async stop() {}, async register(url) { urls.push(url); },
+  }) });
+  const first = 'http://127.0.0.1:3010/aaaaaaaaaaaaaaaaaaaa/';
+  const next = 'http://127.0.0.1:3011/bbbbbbbbbbbbbbbbbbbb/';
+  await c.openCanvas(first);
+  await c.openCanvas(next);
+  await c.stop();
+  assert.deepEqual(urls, [first, next]);
 });

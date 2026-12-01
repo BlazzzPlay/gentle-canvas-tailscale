@@ -14,7 +14,7 @@ El canvas escucha en `127.0.0.1` con un puerto y un token de URL aleatorios en c
 
 Esta extensión ejecuta un pequeño proxy en loopback que:
 
-1. **Encuentra el canvas por sí solo.** El token viaja en cada ruta de la URL, así que el proxy prueba tus propios listeners de loopback con `GET /<token>/` y acepta solo la página que contiene ese token. Nunca elige otra app que responda a cualquier ruta, ni otra copia de sí mismo.
+1. **Registra cada canvas por su token.** Las sesiones de GSH del mismo usuario comparten un puerto. Cada una registra la URL local de su propio canvas cuando abrís un diseño.
 2. **Habla el idioma del canvas.** Reescribe `Host` y `Origin` al origen loopback del canvas, elimina `Referer` y agrega tu origen de la tailnet a los `frame-ancestors` de los artboards, para que funcionen los artboards, los comentarios y las actualizaciones en vivo (SSE).
 
 El token sigue siendo obligatorio: alguien en tu tailnet sin la URL vigente recibe `502`.
@@ -25,7 +25,7 @@ El token sigue siendo obligatorio: alguien en tu tailnet sin la URL vigente reci
 pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
 ```
 
-Requisitos: Pi con Gentle Shell (gentle-design), Node.js 22+, Linux (se usa `ss` para listar tus listeners de loopback) y Tailscale con sesión iniciada en la máquina donde corre Pi.
+Requisitos: Pi con Gentle Shell (gentle-design), Node.js 22+, Linux y Tailscale en la máquina donde corre Pi.
 
 ## Configuración inicial (una sola vez)
 
@@ -42,7 +42,7 @@ tailscale serve --bg --https=8450 http://127.0.0.1:34316
 ```text
 /canvas:tailscale          inicia el proxy (igual que: /canvas:tailscale start)
 /canvas:tailscale status   muestra el estado del proxy y la URL actual de la tailnet
-/canvas:tailscale stop     detiene el proxy
+/canvas:tailscale stop     desconecta solo esta sesión
 ```
 
 Luego abre un diseño (`gentle_design open` o `/gentle:design`). La extensión inicia el proxy si todavía no está corriendo e informa ambas direcciones a la vez: `/gentle:design` las muestra en pantalla y `gentle_design open` las agrega al resultado de la herramienta para que el agente te las pase. Por ejemplo:
@@ -54,7 +54,9 @@ Canvas on your tailnet: https://my-box.my-tailnet.ts.net:8450/<token>/d/<design>
 
 `/gentle:design` comparte su URL solo a través de su aviso en pantalla, así que la extensión observa los avisos que muestra Pi (lee `Design canvas: <loopback url>` y deja pasar cada aviso sin cambios).
 
-El proxy se detiene junto con la sesión de Pi. Cuando el canvas se reinicia, su token cambia: abre el diseño de nuevo para obtener la URL nueva. No hace falta reiniciar el proxy.
+Podés abrir un proyecto en cada sesión y usar todos los enlaces al mismo tiempo. Cerrar la primera sesión no afecta a las demás. Cuando sale la última, el proxy se detiene; `tailscale serve` queda configurado. Si se reinicia un canvas, abrí el diseño de nuevo para registrar el token nuevo.
+
+Si una versión anterior de la extensión ya ocupa el puerto, detenela en la sesión anterior antes de abrir un diseño con el proxy compartido. La extensión nunca le quita el puerto a otro proceso.
 
 ### Configuración
 
@@ -68,14 +70,14 @@ El nombre de host de la tailnet se lee de `tailscale status --json`; el origen p
 ## Seguridad
 
 - **Solo tailnet.** El proxy omite a propósito la protección de mismo origen del canvas para tu tailnet. La extensión **se niega a iniciar** cuando `tailscale funnel` expone el proxy a internet (mediante cualquier entrada de serve, handler de ruta o reenvío TCP que llegue a él), y mientras corre vuelve a verificar cada 15 segundos y **detiene el proxy** si funnel se activa después. Nunca lo pongas detrás de funnel ni de ningún túnel público.
-- El descubrimiento solo prueba tus propios listeners de loopback, y solo con el token de la ruta de la solicitud; un cliente de la tailnet que envíe tokens inventados no obtiene nada más que un `502`.
+- Las rutas sin un token registrado no se reenvían. Si otra aplicación ocupa el puerto, la extensión no la usa ni la detiene.
 - El proxy escucha solo en `127.0.0.1` y nunca cambia tu configuración de Tailscale; solo lee `tailscale status` y `tailscale serve status`.
 - Cualquier persona en tu tailnet que tenga la URL vigente (con su token) puede ver y comentar tus diseños, igual que en tu propia máquina.
 
 ## Limitaciones
 
 - La vista **Compare** del canvas incrusta tu app en ejecución desde `http://localhost:<port>`; los navegadores bloquean eso desde una página `https` de la tailnet.
-- Por ahora solo Linux (el listado de puertos usa `ss`).
+- Solo Linux.
 
 ## Desarrollo
 
