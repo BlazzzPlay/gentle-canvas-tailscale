@@ -133,3 +133,68 @@ test('two openCanvas calls at once start a single proxy', async () => {
   assert.equal(log.filter((e) => e[0] === 'start').length, 1);
   await c.stop();
 });
+
+test('stop during the exposure check cancels the pending start', async () => {
+  const log = [];
+  let release;
+  const c = createController({ readTailscale: () => new Promise(r => { release = r; }), createProxy: fakeProxyFactory(log) });
+  const start = c.start();
+  const stop = c.stop();
+  release(okTs);
+  await Promise.all([start, stop]);
+  assert.deepEqual(log, []);
+  assert.equal(c.status().text, 'Canvas proxy is not running. Start it with /canvas:tailscale.');
+});
+
+test('stop during bind closes the new listener before returning', async () => {
+  let release, entered;
+  const binding = new Promise(r => { entered = r; });
+  const log = [];
+  const c = createController({ readTailscale: async () => okTs, createProxy: () => ({
+    start: () => new Promise(r => { release = r; entered(); }),
+    stop: async () => { log.push('closed'); },
+  }) });
+  const start = c.start();
+  await binding;
+  const stop = c.stop().then(() => log.push('returned'));
+  release();
+  await Promise.all([start, stop]);
+  assert.deepEqual(log, ['closed', 'returned']);
+});
+
+test('a restart requested during a cancelled start runs after stop', async () => {
+  const log = [];
+  let release;
+  let reads = 0;
+  const c = createController({ readTailscale: () => ++reads === 1 ? new Promise(r => { release = r; }) : Promise.resolve(okTs), createProxy: fakeProxyFactory(log) });
+  const first = c.start();
+  const stop = c.stop();
+  const restart = c.start();
+  release(okTs);
+  await Promise.all([first, stop, restart]);
+  assert.equal(reads, 2);
+  assert.deepEqual(log, [['start', 34316, 'https://box.tailnet.ts.net:8450']]);
+  assert.match(c.status().text, /^Proxy running/);
+  await c.stop();
+});
+
+test('the queued restart waits for the previous listener to finish closing', async () => {
+  const closing = Promise.withResolvers();
+  const closed = Promise.withResolvers();
+  const log = [];
+  const c = createController({ readTailscale: async () => okTs, createProxy: () => ({
+    async start() { log.push('start'); },
+    async stop() { closing.resolve(); await closed.promise; log.push('closed'); },
+  }) });
+  await c.start();
+  const stop = c.stop();
+  const restart = c.start();
+  assert.equal(c.start(), restart);
+  await closing.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(log, ['start']);
+  closed.resolve();
+  await Promise.all([stop, restart]);
+  assert.deepEqual(log, ['start', 'closed', 'start']);
+  await c.stop();
+});

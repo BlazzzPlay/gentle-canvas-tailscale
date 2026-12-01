@@ -44,27 +44,45 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
     return url ? { level: 'info', text: `Canvas local: ${canvasUrl}\nCanvas on your tailnet: ${url}` } : undefined;
   };
 
-  let starting;
+  // Coalesce adjacent identical requests; opposite requests run in order.
+  let pending;
+  function transition(kind, run) {
+    const previous = pending;
+    if (previous?.kind === kind) return previous.result;
+    if (previous?.kind === 'start') previous.cancelled = true;
+    const op = { kind, cancelled: false };
+    pending = op;
+    const begin = () => run(op);
+    const result = previous ? previous.result.then(begin, begin) : begin();
+    op.result = result.finally(() => { if (pending === op) pending = undefined; });
+    return op.result;
+  }
+
+  async function startOnce(op) {
+    if (proxy) return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
+    const exposure = resolveExposure({ ...(await readTailscale()), proxyPort, publicPort });
+    const stopped = { level: 'info', text: 'Canvas proxy stopped.' };
+    if (op.cancelled) return stopped;
+    if (!exposure.ok) return { level: exposure.reason === 'funnel' ? 'error' : 'warning', text: exposure.message };
+    const next = createProxy({ listenPort: proxyPort, publicOrigin: exposure.publicOrigin });
+    await next.start();
+    if (op.cancelled) {
+      await next.stop();
+      return stopped;
+    }
+    proxy = next;
+    publicOrigin = exposure.publicOrigin;
+    timer = setInterval(() => { recheck().catch(() => {}); }, recheckMs);
+    timer.unref?.();
+    return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
+  }
+
   return {
-    start() {
-      // Concurrent callers share one in-flight start instead of racing for the port.
-      starting ??= this.startOnce().finally(() => { starting = undefined; });
-      return starting;
-    },
-    async startOnce() {
-      if (proxy) return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
-      const exposure = resolveExposure({ ...(await readTailscale()), proxyPort, publicPort });
-      if (!exposure.ok) return { level: exposure.reason === 'funnel' ? 'error' : 'warning', text: exposure.message };
-      const next = createProxy({ listenPort: proxyPort, publicOrigin: exposure.publicOrigin });
-      await next.start();
-      proxy = next;
-      publicOrigin = exposure.publicOrigin;
-      timer = setInterval(() => { recheck().catch(() => {}); }, recheckMs);
-      timer.unref?.();
-      return urlMessage() ?? { level: 'info', text: `Proxy ready on ${publicOrigin}. ${OPEN_HINT}` };
-    },
-    async stop() {
-      return (await shutdown()) ? { level: 'info', text: 'Canvas proxy stopped.' } : { level: 'info', text: 'Canvas proxy is not running.' };
+    start() { return transition('start', startOnce); },
+    stop() {
+      return transition('stop', async () => (await shutdown())
+        ? { level: 'info', text: 'Canvas proxy stopped.' }
+        : { level: 'info', text: 'Canvas proxy is not running.' });
     },
     status() {
       if (!proxy) return { level: 'info', text: 'Canvas proxy is not running. Start it with /canvas:tailscale.' };
