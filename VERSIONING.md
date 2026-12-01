@@ -15,6 +15,10 @@ Compare the candidate with the last released tag, not just the last commit. Use 
 
 While an extension is `0.x`, use a minor bump for incompatible changes and call them out explicitly with migration steps. Move to `1.0.0` when ready to maintain a stable public contract; age and test count are not release criteria. For an opt-in preview use, for example, `0.2.0-rc.1` in the manifest and `v0.2.0-rc.1` as its tag.
 
+## Keep both READMEs current
+
+Update `README.md` and `README.es.md` in the same change whenever users need new instructions (features, commands, requirements, configuration, upgrades or changed behavior). Keep examples and prerequisites equivalent in both languages. Internal-only changes do not require README edits.
+
 ## Before tagging a stable release
 
 1. Review everything since the previous tag. Write release notes covering user-visible changes, upgrade steps and known limitations.

@@ -48,11 +48,14 @@ tailscale serve --bg --https=8450 http://127.0.0.1:34316
 
 Addresses appear in full on separate lines. If the terminal wraps a URL, use `/canvas:tailscale qr` and scan it from a device on your tailnet. QR generation requires local `qrencode`; no external service receives the URL. Widen the terminal if the QR does not fit.
 
-Then open a design (`gentle_design open` or `/gentle:design`). The extension starts the proxy if it is not running yet and reports both addresses at once: `/gentle:design` shows them on screen, and `gentle_design open` appends them to the tool result so the agent can hand them to you. For example:
+Open an existing design with `/gentle:design open <slug>` (no model required), or ask the agent to open it with `gentle_design`. When the proxy is available, both full links are visible without expanding the tool result:
 
 ```text
-Canvas local: http://127.0.0.1:<port>/<token>/d/<design>/
-Canvas on your tailnet: https://my-box.my-tailnet.ts.net:8450/<token>/d/<design>/
+Canvas local:
+http://127.0.0.1:<port>/<token>/d/<design>/
+
+Canvas on your tailnet:
+https://my-box.my-tailnet.ts.net:8450/<token>/d/<design>/
 ```
 
 `/gentle:design` shares its URL only through its on-screen notice, so the extension watches the notices Pi shows (it reads `Design canvas: <loopback url>` and passes every notice through unchanged).
