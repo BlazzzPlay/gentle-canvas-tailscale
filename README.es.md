@@ -8,6 +8,14 @@ Abre el **canvas de diseño** de [Gentle Shell](https://gentlemanprogramming.com
 
 > **Solución provisoria.** Hoy el canvas solo acepta solicitudes desde loopback. Cuando Gentle Shell soporte el acceso remoto al canvas de forma nativa, desinstala esta extensión.
 
+## Instalación
+
+```bash
+pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
+```
+
+Requisitos: Pi con Gentle Shell (gentle-design), Node.js 22+, Linux y Tailscale en la máquina donde corre Pi.
+
 ## Por qué hace falta
 
 El canvas escucha en `127.0.0.1` con un puerto y un token de URL aleatorios en cada inicio, y rechaza toda solicitud cuyo `Host` u `Origin` no sea su propio origen loopback. Apuntar `tailscale serve` directamente a él falla por dos motivos: el puerto cambia y el canvas responde `421 misdirected` / `403 forbidden`.
@@ -18,14 +26,6 @@ Esta extensión ejecuta un pequeño proxy en loopback que:
 2. **Habla el idioma del canvas.** Reescribe `Host` y `Origin` al origen loopback del canvas, elimina `Referer` y agrega tu origen de la tailnet a los `frame-ancestors` de los artboards, para que funcionen los artboards, los comentarios y las actualizaciones en vivo (SSE).
 
 El token sigue siendo obligatorio: alguien en tu tailnet sin la URL vigente recibe `502`.
-
-## Instalación
-
-```bash
-pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
-```
-
-Requisitos: Pi con Gentle Shell (gentle-design), Node.js 22+, Linux y Tailscale en la máquina donde corre Pi.
 
 ## Configuración inicial (una sola vez)
 

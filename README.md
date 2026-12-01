@@ -8,6 +8,14 @@ Open the [Gentle Shell](https://gentlemanprogramming.com/gentle-hub/) **design c
 
 > **Interim solution.** The canvas only accepts loopback requests today. When Gentle Shell supports remote canvas access natively, uninstall this extension.
 
+## Install
+
+```bash
+pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
+```
+
+Requirements: Pi with Gentle Shell (gentle-design), Node.js 22+, Linux, and Tailscale logged in on the machine running Pi.
+
 ## Why it is needed
 
 The canvas listens on `127.0.0.1` with a random port and a random URL token on every start, and it rejects any request whose `Host` or `Origin` is not its own loopback origin. Pointing `tailscale serve` straight at it fails twice: the port changes, and the canvas answers `421 misdirected` / `403 forbidden`.
@@ -18,14 +26,6 @@ This extension runs a small loopback proxy that:
 2. **Speaks the canvas's language.** It rewrites `Host` and `Origin` to the canvas's loopback origin, drops `Referer`, and adds your tailnet origin to the artboards' `frame-ancestors`, so artboards, comments and live updates (SSE) work.
 
 The token is still required: someone on your tailnet without the current URL gets `502`.
-
-## Install
-
-```bash
-pi install git:github.com/BlazzzPlay/gentle-canvas-tailscale
-```
-
-Requirements: Pi with Gentle Shell (gentle-design), Node.js 22+, Linux, and Tailscale logged in on the machine running Pi.
 
 ## Set up once
 
