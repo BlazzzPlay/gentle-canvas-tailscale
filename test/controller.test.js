@@ -212,3 +212,18 @@ test('registers the current canvas before announcing its link, including rotatio
   await c.stop();
   assert.deepEqual(urls, [first, next]);
 });
+
+test('opening a rotated canvas during start registers the new URL', async () => {
+  const urls = [];
+  const c = createController({ readTailscale: async () => okTs, createProxy: () => ({
+    async start() {}, async stop() {}, async register(url) { urls.push(url); },
+  }) });
+  const a = 'http://127.0.0.1:3010/aaaaaaaaaaaaaaaaaaaa/';
+  const b = 'http://127.0.0.1:3011/bbbbbbbbbbbbbbbbbbbb/';
+  await c.openCanvas(a);
+  const [, opened] = await Promise.all([c.start(), c.openCanvas(b)]);
+  assert.deepEqual(urls, [a, b]);
+  assert.equal(opened.text, `Canvas local: ${b}\nCanvas on your tailnet: https://box.tailnet.ts.net:8450/bbbbbbbbbbbbbbbbbbbb/`);
+  assert.deepEqual(c.status(), opened);
+  await c.stop();
+});

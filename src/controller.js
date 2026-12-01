@@ -59,9 +59,10 @@ export function createController({ proxyPort = 34316, publicPort = 8450, readTai
   let pending;
   function transition(kind, run) {
     const previous = pending;
-    if (previous?.kind === kind) return previous.result;
-    if (previous?.kind === 'start') previous.cancelled = true;
-    const op = { kind, cancelled: false };
+    const url = kind === 'start' ? canvasUrl : undefined;
+    if (previous?.kind === kind && previous.url === url) return previous.result;
+    if (kind === 'stop' && previous?.kind === 'start') previous.cancelled = true;
+    const op = { kind, url, cancelled: false };
     pending = op;
     const begin = () => run(op);
     const result = previous ? previous.result.then(begin, begin) : begin();
