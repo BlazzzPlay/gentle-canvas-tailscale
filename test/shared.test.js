@@ -115,7 +115,12 @@ async function until(check, timeout = 3000) {
 
 async function isStopped(port, token) {
   try { await get(port, token); return false; }
-  catch (error) { assert.equal(error.code, 'ECONNREFUSED'); return true; }
+  catch (error) {
+    // An accepted request can reset during shutdown; only refusal proves closure.
+    if (error.code === 'ECONNRESET') return false;
+    assert.equal(error.code, 'ECONNREFUSED');
+    return true;
+  }
 }
 
 test('concurrent sessions share the listener; releasing one preserves the other and final stop frees the port', { timeout: 12000 }, async (t) => {
