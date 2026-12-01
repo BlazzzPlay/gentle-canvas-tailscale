@@ -43,7 +43,10 @@ tailscale serve --bg --https=8450 http://127.0.0.1:34316
 /canvas:tailscale          inicia el proxy (igual que: /canvas:tailscale start)
 /canvas:tailscale status   muestra el estado del proxy y la URL actual de la tailnet
 /canvas:tailscale stop     desconecta solo esta sesión
+/canvas:tailscale qr       muestra un QR local para el teléfono
 ```
+
+Las direcciones se muestran completas en líneas separadas. Si la terminal ajusta la URL al ancho, usá `/canvas:tailscale qr` y escaneá desde un dispositivo conectado a tu tailnet. El QR requiere `qrencode` local; no se envía la URL a un servicio externo. Si el QR no entra, ensanchá la terminal.
 
 Luego abre un diseño (`gentle_design open` o `/gentle:design`). La extensión inicia el proxy si todavía no está corriendo e informa ambas direcciones a la vez: `/gentle:design` las muestra en pantalla y `gentle_design open` las agrega al resultado de la herramienta para que el agente te las pase. Por ejemplo:
 
@@ -98,3 +101,5 @@ npm test   # node --test, sin dependencias
 ## Licencia
 
 [MIT](LICENSE) © 2026 Fabian Mendoza
+
+Mantenimiento: [Versionado y criterios de publicación](VERSIONING.md).

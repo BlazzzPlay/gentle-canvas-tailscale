@@ -1,8 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createController } from "../src/controller.js";
+import { canvasLinks, qrText } from "../src/links.js";
 import { watchNotify } from "../src/notice.js";
 
-// /canvas:tailscale [start|stop|status]: serve the gentle-design canvas to your
+// /canvas:tailscale [start|stop|status|qr]: serve the gentle-design canvas to your
 // tailnet through a loopback proxy behind `tailscale serve` (never funnel).
 // Ports: GENTLE_CANVAS_TAILSCALE_PROXY_PORT (34316) and
 // GENTLE_CANVAS_TAILSCALE_PUBLIC_PORT (8450, used in the setup hint).
@@ -27,7 +28,7 @@ export default function canvasTailscale(pi: ExtensionAPI): void {
 	const announce = (url: string, ui: { notify: (text: string, level: "info" | "warning" | "error") => void }) => {
 		void controller.openCanvas(url).then((message) => {
 			const text = message.text.startsWith("Canvas local:") ? message.text : `Canvas local: ${url}\n${message.text}`;
-			ui.notify(text, message.level as "info" | "warning" | "error");
+			ui.notify(canvasLinks(text), message.level as "info" | "warning" | "error");
 		});
 	};
 	const watch = (ctx: { ui: { notify: (text: string, level: "info" | "warning" | "error") => void } }) => {
@@ -38,7 +39,7 @@ export default function canvasTailscale(pi: ExtensionAPI): void {
 	pi.on("input", (_event, ctx) => watch(ctx));
 
 	pi.registerCommand("canvas:tailscale", {
-		description: "Share this session's canvas on your tailnet: /canvas:tailscale [start|stop|status] (stop disconnects only this session)",
+		description: "Share this session's canvas on your tailnet: /canvas:tailscale [start|stop|status|qr] (stop disconnects only this session)",
 		handler: async (args, ctx) => {
 			watch(ctx);
 			const action = String(args ?? "").trim() || "start";
@@ -50,9 +51,13 @@ export default function canvasTailscale(pi: ExtensionAPI): void {
 					message = { level: "error", text: `Could not start the canvas proxy: ${(error as Error).message}` };
 				}
 			} else if (action === "stop") message = await controller.stop();
+			else if (action === "qr") {
+				ctx.ui.notify(qrText(controller.status().text), "info");
+				return;
+			}
 			else if (action === "status") message = controller.status();
-			else message = { level: "warning", text: "Usage: /canvas:tailscale [start|stop|status]" };
-			ctx.ui.notify(message.text, message.level as "info" | "warning" | "error");
+			else message = { level: "warning", text: "Usage: /canvas:tailscale [start|stop|status|qr]" };
+			ctx.ui.notify(canvasLinks(message.text), message.level as "info" | "warning" | "error");
 		},
 	});
 
@@ -67,8 +72,8 @@ export default function canvasTailscale(pi: ExtensionAPI): void {
 		watch(ctx);
 		const message = await controller.openCanvas(url);
 		const text = message.text.startsWith("Canvas local:") ? message.text : `Canvas local: ${url}\n${message.text}`;
-		if (message.level !== "info") ctx.ui.notify(text, message.level as "warning" | "error");
-		return { content: [...event.content, { type: "text", text }], structuredContent: event.structuredContent };
+		pi.sendMessage({ customType: "canvas-links", content: canvasLinks(text), display: true }, { triggerTurn: false });
+		return { content: [...event.content, { type: "text", text: `${canvasLinks(text)}\nIn your reply, show each available URL in full on its own line, without Markdown link labels. For a mobile QR code: /canvas:tailscale qr` }], structuredContent: event.structuredContent };
 	});
 
 	pi.on("session_shutdown", async () => {
